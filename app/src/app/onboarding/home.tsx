@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics'
 import { supabase } from '@/lib/supabase'
 import { useSession } from '@/lib/session'
 import { colors } from '@/lib/theme'
+import { useMode } from '@/lib/mode'
 import { Step } from '@/components/Step'
 import { Body, Button } from '@/components/ui'
 
@@ -23,6 +24,7 @@ const THINGS = [
 // Шаг 3: что есть дома
 export default function HomeStuff() {
   const { household } = useSession()
+  const { team } = useMode()
   const [picked, setPicked] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
 
@@ -50,8 +52,9 @@ export default function HomeStuff() {
   }
 
   return (
-    <Step n={3} title="ЧТО ЕСТЬ ДОМА?"
-      subtitle="Отметь своё. Стиралка, сушилка и посудомойка появятся на главном экране: все будут видеть, что стирка готова и ждёт."
+    <Step n={3} title={team ? 'КАКАЯ ЕСТЬ ТЕХНИКА?' : 'ЧТО ЕСТЬ ДОМА?'}
+      subtitle={team ? 'Отметь, что есть. Приборы появятся на главном экране: все будут видеть, что готово и ждёт.'
+        : 'Отметь своё. Стиралка, сушилка и посудомойка появятся на главном экране: все будут видеть, что стирка готова и ждёт.'}
       footer={<Button title="ДАЛЬШЕ" onPress={next} loading={busy} />}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {THINGS.map((t) => {

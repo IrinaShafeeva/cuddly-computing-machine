@@ -3,6 +3,7 @@ import { Animated, Easing, Modal, Pressable, StyleSheet, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { colors } from '@/lib/theme'
+import { useMode } from '@/lib/mode'
 import { Body, Pixel } from './ui'
 
 // Обучалка: карточки на весь экран, тап — следующая. Показываем один раз на телефоне.
@@ -43,7 +44,17 @@ const CARDS: Card[] = [
     how: 'Погнали! Обучалку можно открыть снова: «Семья» → «Как пользоваться»' },
 ]
 
+// Для команды — те же карточки, без «дома» и «семьи»
+const TEAM: [string, string][] = [
+  ['домашние дела видно всем', 'общие дела видно всем'], ['вся семья', 'вся команда'], ['«Семья»', '«Команда»'],
+  ['«Отчёт по дому»', '«Отчёт»'], ['Семья копит', 'Команда копит'],
+  ['где лежит губка, как ставить стирку', 'где что лежит, как включить кофемашину'],
+  ['Холодильник и шкафы.', 'Кухня, канцелярия, расходники.'], ['Стиралка, посудомойка, сушилка.', 'Посудомойка, кофемашина, техника.'],
+]
+const forTeam = (s?: string) => s && TEAM.reduce((x, [a, b]) => x.replace(a, b), s)
+
 export function Tutorial({ visible, onDone }: { visible: boolean; onDone: () => void }) {
+  const { team } = useMode()
   const [i, setI] = useState(0)
   const pop = useRef(new Animated.Value(0)).current
   useEffect(() => { if (visible) setI(0) }, [visible])
@@ -52,7 +63,8 @@ export function Tutorial({ visible, onDone }: { visible: boolean; onDone: () => 
     Animated.timing(pop, { toValue: 1, duration: 450, easing: Easing.out(Easing.back(2)), useNativeDriver: true }).start()
   }, [i, visible, pop])
 
-  const c = CARDS[i]
+  const c0 = CARDS[i]
+  const c = team ? { ...c0, text: forTeam(c0.text)!, how: forTeam(c0.how) } : c0
   const last = i === CARDS.length - 1
   const finish = () => { markSeen(); onDone() }
   const next = () => { Haptics.selectionAsync(); if (last) finish(); else setI(i + 1) }

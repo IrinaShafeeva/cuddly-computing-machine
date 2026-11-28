@@ -11,12 +11,20 @@ import { useSession } from '@/lib/session'
 import { supabase } from '@/lib/supabase'
 import { mergeItems, uid, useWizard, type DiagItem } from '@/lib/wizard'
 import { colors } from '@/lib/theme'
+import { useMode } from '@/lib/mode'
 import { forgetRecording, pendingRecordings, uploadRecording, type PendingRecording } from '@/lib/voiceStore'
 import { Step } from '@/components/Step'
 import { Body, Button, Input, Pixel } from '@/components/ui'
 
 type Parsed = { transcript: string; items: Omit<DiagItem, 'id'>[]; stock: string[]; covered: string[] }
 
+const TEAM_PROMPTS = [
+  'Какие общие дела в команде бывают каждую неделю?',
+  'Что нужно делать утром и вечером?',
+  'О чём ты постоянно помнишь за всех?',
+  'Кто что делает — и кому приходится напоминать?',
+  'Что у вас обычно заканчивается?',
+]
 const PROMPTS = [
   'Как проходит твоя обычная неделя по дому?',
   'Что ты делаешь утром и вечером?',
@@ -31,6 +39,8 @@ const PROMPTS = [
 // иначе — из вкладки «Семья»: подтягиваем последнюю диагностику и идём к списку
 export default function Voice() {
   const { session, household } = useSession()
+  const { team } = useMode()
+  const after = team ? '/onboarding/truth' : '/onboarding/cards'   // в команде — без семейных карточек
   const w = useWizard()
   const { mode, from } = useLocalSearchParams<{ mode?: string; from?: string }>()
   const more = mode === 'more'
@@ -88,7 +98,7 @@ export default function Voice() {
       w.setStock([...new Set([...w.stock, ...r.stock])])
       w.setCovered([...new Set([...w.covered, ...r.covered])])
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-      if (!more) router.push('/onboarding/cards')
+      if (!more) router.push(after)
       else if (from === 'list') router.back()
       else router.replace({ pathname: '/onboarding/redistribute', params: { mode: 'more' } })
     } catch (e: any) {
@@ -118,14 +128,15 @@ export default function Voice() {
     <Step n={4} title={more ? 'РАССКАЖИ ЕЩЁ' : 'РАССКАЖИ ГОЛОСОМ'}
       subtitle={more
         ? 'Что ещё вспомнилось? Новые дела добавятся к списку, повторы Пинок уберёт сам.'
-        : 'Как подруге, 1–3 минуты. Не надо списков — просто рассказывай. Пинок сам найдёт все дела, даже те, что ты не считаешь работой.'}
+        : (team ? 'Как коллеге' : 'Как подруге') + ', 1–3 минуты.'
+        + ' Не надо списков — просто рассказывай. Пинок сам найдёт все дела, даже те, что ты не считаешь работой.'}
       footer={<>
         <Button variant="ghost" small title={typing ? 'ЛУЧШЕ ГОЛОСОМ' : 'НАПИСАТЬ ТЕКСТОМ'} onPress={() => setTyping(!typing)} />
         <Button variant="ghost" small title={more ? 'НАЗАД' : 'ПРОПУСТИТЬ'} style={{ borderColor: colors.dimmer }}
-          onPress={() => (more ? router.back() : router.push('/onboarding/cards'))} />
+          onPress={() => (more ? router.back() : router.push(after))} />
       </>}>
       <View style={{ gap: 8, marginBottom: 24 }}>
-        {PROMPTS.map((p) => <Body key={p} color={colors.text}>▸ {p}</Body>)}
+        {(team ? TEAM_PROMPTS : PROMPTS).map((p) => <Body key={p} color={colors.text}>▸ {p}</Body>)}
       </View>
 
       {!busy && !state.isRecording && pending.length > 0 && (

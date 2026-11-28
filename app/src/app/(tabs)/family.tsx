@@ -12,20 +12,25 @@ import { colors } from '@/lib/theme'
 import type { Activity, Member } from '@/lib/types'
 import { Avatar, Body, Button, Chip, Input, Pixel, SectionTitle } from '@/components/ui'
 import { Tutorial } from '@/components/Tutorial'
+import { MEDALS, medalHint, medalTitle, weekHeroName } from '@/lib/medals'
+import { useMode } from '@/lib/mode'
+import { fmtMin } from '@/lib/time'
 
 const TITLES = [
   { verb: 'flag_raised', name: 'Глаз-алмаз', icon: '👁', hint: 'больше всех заметил' },
   { verb: 'flag_claimed', name: 'Спасатель', icon: '🛟', hint: 'больше всех взял флагов' },
-  { verb: 'appliance_state', name: 'Хозяин стирки', icon: '🧺', hint: 'больше всех крутил приборы' },
+  { verb: 'appliance_state', name: 'Хозяин стирки', team: 'Хозяин техники', icon: '🧺', hint: 'больше всех крутил приборы' },
   { verb: 'kick', name: 'Главный пинатель', icon: '🥊', hint: 'больше всех пинал' },
 ]
 
 export default function Family() {
-  const { session, household, members, member, signOut } = useSession()
+  const { session, household, members, member, signOut, reload } = useSession()
   const me = session?.user.id
   const d = useHouseData()
+  const { team } = useMode()
   const [editing, setEditing] = useState<Member | null>(null)
   const [help, setHelp] = useState(false)
+  const [medalsOf, setMedalsOf] = useState<Member | null>(null)
   const iAmAdult = member(me)?.role !== 'child'
 
   // Отчёт по дому: сделал · заметил · спланировал · напомнил
@@ -50,7 +55,7 @@ export default function Family() {
   })
 
   const invite = () => Share.share({
-    message: `Присоединяйся к нашему дому «${household?.name}» в Пинке! Код: ${household?.invite_code}`,
+    message: `Присоединяйся к ${team ? 'команде' : 'нашему дому'} «${household?.name}» в Пинке! Код: ${household?.invite_code}`,
   })
 
   const thanks = async (a: Activity) => {
@@ -63,7 +68,7 @@ export default function Family() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={false} onRefresh={d.reload} tintColor={colors.green} />}>
-        <Pixel size={16} color="#fff" glow style={{ textShadowColor: colors.green, marginTop: 8 }}>СЕМЬЯ</Pixel>
+        <Pixel size={16} color="#fff" glow style={{ textShadowColor: colors.green, marginTop: 8 }}>{team ? 'КОМАНДА' : 'СЕМЬЯ'}</Pixel>
         <Body color={colors.dim} style={{ marginTop: 4 }}>{household?.name}</Body>
 
         <SectionTitle>ЛЮДИ</SectionTitle>
@@ -74,7 +79,7 @@ export default function Family() {
             <View style={{ flex: 1 }}>
               <Body weight="medium">{m.display_name}{m.id === me ? ' (я)' : ''}</Body>
               <Body size={12} color={colors.dim}>
-                {m.role === 'child' ? 'ребёнок' : m.role === 'guest' ? 'гость' : 'взрослый'}
+                {m.role === 'child' ? (team ? 'участник' : 'ребёнок') : m.role === 'guest' ? 'гость' : team ? 'админ' : 'взрослый'}
                 {m.is_placeholder ? ' · ещё не в приложении' : ''}
               </Body>
             </View>
@@ -88,7 +93,7 @@ export default function Family() {
           </Body>
         )}
 
-        <SectionTitle>ОТЧЁТ ПО ДОМУ · 7 ДНЕЙ</SectionTitle>
+        <SectionTitle>{team ? 'ОТЧЁТ' : 'ОТЧЁТ ПО ДОМУ'} · 7 ДНЕЙ</SectionTitle>
         {report.map((r) => {
           const m = member(r.user_id)
           if (!m) return null
@@ -131,24 +136,44 @@ export default function Family() {
           </View>
         ))}
 
+        <SectionTitle>🏅 МЕДАЛИ</SectionTitle>
+        {members.filter((m) => !m.is_placeholder && m.role !== 'guest').map((m) => {
+          const got = d.medals.filter((x) => x.user_id === m.id)
+          const heroes = got.filter((x) => x.code === 'week_hero').length
+          const codes = new Set(got.map((x) => x.code))
+          return (
+            <Pressable key={m.id} style={s.report} onPress={() => setMedalsOf(m)}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Avatar name={m.display_name} color={m.color} />
+                <Body weight="bold" style={{ flex: 1 }}>{m.display_name}{m.id === me ? ' (я)' : ''}</Body>
+                <Body size={12} color={colors.dim}>{codes.size} из {MEDALS.length} →</Body>
+              </View>
+              <Body size={22} style={{ marginTop: 8, letterSpacing: 2 }}>
+                {MEDALS.filter((x) => codes.has(x.code)).map((x) => x.icon).join(' ') || '—'}
+              </Body>
+              {heroes > 0 && <Body size={12} color={colors.gold} style={{ marginTop: 4 }}>👑 {weekHeroName(m, team)} × {heroes}</Body>}
+            </Pressable>
+          )
+        })}
+
         <SectionTitle>ТИТУЛЫ НЕДЕЛИ</SectionTitle>
         <View style={s.grid}>
           {titles.map((t) => (
             <View key={t.verb} style={[s.badge, t.holder && { borderColor: t.holder.color }]}>
               <Body size={26}>{t.icon}</Body>
-              <Pixel size={7} color={t.holder ? colors.text : colors.dim} style={{ textAlign: 'center', marginTop: 6 }}>{t.name.toUpperCase()}</Pixel>
+              <Pixel size={7} color={t.holder ? colors.text : colors.dim} style={{ textAlign: 'center', marginTop: 6 }}>{(team && t.team ? t.team : t.name).toUpperCase()}</Pixel>
               <Body size={12} color={t.holder?.color ?? colors.dimmer} style={{ marginTop: 4 }}>{t.holder?.display_name ?? '—'}</Body>
             </View>
           ))}
         </View>
 
         <SectionTitle>ЛЕНТА</SectionTitle>
-        {d.activity.filter((a) => describe(a, member)).slice(0, 30).map((a) => (
+        {d.activity.filter((a) => describe(a, member, team)).slice(0, 30).map((a) => (
           <View key={a.id} style={s.feed}>
             <Body size={14} style={{ flex: 1 }}>
               <Body size={14} weight="bold" color={member(a.actor_id)?.color ?? colors.dim}>
-                {member(a.actor_id)?.display_name ?? 'Дом'}
-              </Body>{' '}{describe(a, member)}
+                {member(a.actor_id)?.display_name ?? (team ? 'Пинок' : 'Дом')}
+              </Body>{' '}{describe(a, member, team)}
               {a.stars ? <Body size={14} color={colors.gold}>{`  +${a.stars}⭐`}</Body> : null}
             </Body>
             <Body size={11} color={colors.dimmer}>{ago(a.created_at, d.now)}</Body>
@@ -164,14 +189,53 @@ export default function Family() {
         </View>
         <Button title="ЛИЧНЫЕ ПРИГЛАШЕНИЯ" onPress={() => router.push('/onboarding/invite')} style={{ marginTop: 10 }} />
         <Body size={12} color={colors.dim} style={{ marginTop: 6 }}>
-          Для тех, кого ты уже добавила, — их дела сразу будут у них. Общий код — для новых людей.
+          Для тех, кого уже добавили, — их дела сразу будут у них. Общий код — для новых людей.
         </Body>
         <Button variant="ghost" small title="ОТПРАВИТЬ ОБЩИЙ КОД" onPress={invite} style={{ marginTop: 10 }} />
+        {iAmAdult && <>
+          <SectionTitle>РЕЖИМ</SectionTitle>
+          <View style={{ flexDirection: 'row' }}>
+            {(['family', 'team'] as const).map((mode) => (
+              <Chip key={mode} label={mode === 'team' ? '👥 Команда' : '👨‍👩‍👧 Семья'} active={(mode === 'team') === team}
+                onPress={async () => {
+                  if ((mode === 'team') === team) return
+                  const { error } = await supabase.rpc('set_household_mode', { p_household: household!.id, p_mode: mode })
+                  if (error) return Alert.alert('Не получилось', error.message)
+                  Haptics.selectionAsync(); await reload(); d.reload()
+                }} />
+            ))}
+          </View>
+          <Body size={12} color={colors.dim}>
+            {team ? 'Команда: всё то же самое — дела, пинки, время, медали — только нейтрально, без семейных шуток.'
+              : 'Семья: с «Муж/Жена недели», похвалой с подтекстом и «второй сменой».'}
+          </Body>
+        </>}
         <Button variant="ghost" small title="❓ КАК ПОЛЬЗОВАТЬСЯ" onPress={() => setHelp(true)} style={{ marginTop: 28 }} />
         <Button variant="ghost" small title="ВЫЙТИ" onPress={signOut} style={{ marginTop: 12, borderColor: colors.dimmer }} />
       </ScrollView>
       <PersonSheet m={editing} onClose={() => setEditing(null)} />
       <Tutorial visible={help} onDone={() => setHelp(false)} />
+      <Modal transparent visible={!!medalsOf} animationType="slide" onRequestClose={() => setMedalsOf(null)}>
+        <Pressable style={s.backdrop} onPress={() => setMedalsOf(null)}>
+          <View style={[s.sheet, { maxHeight: '80%' }]}>
+            <Pixel size={11} color={colors.gold} style={{ marginBottom: 10 }}>🏅 {medalsOf?.display_name.toUpperCase()}</Pixel>
+            <ScrollView>
+              {MEDALS.map((x) => {
+                const has = d.medals.some((r) => r.user_id === medalsOf?.id && r.code === x.code)
+                return (
+                  <View key={x.code} style={[s.feed, { opacity: has ? 1 : 0.35 }]}>
+                    <Body size={24}>{has ? x.icon : '🔒'}</Body>
+                    <View style={{ flex: 1 }}>
+                      <Body weight="medium">{x.code === 'week_hero' ? weekHeroName(medalsOf ?? undefined, team) : medalTitle(x, team)}</Body>
+                      <Body size={12} color={colors.dim}>{medalHint(x, team)}</Body>
+                    </View>
+                  </View>
+                )
+              })}
+            </ScrollView>
+          </View>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   )
 }
@@ -179,13 +243,15 @@ export default function Family() {
 // Поправить человека: имя, взрослый/ребёнок, «это тот же человек», убрать из дома
 function PersonSheet({ m, onClose }: { m: Member | null; onClose: () => void }) {
   const { session, household, members, member, reload } = useSession()
+  const { team } = useMode()
   const me = session?.user.id
   const iAmAdult = member(me)?.role !== 'child'
   const [name, setName] = useState('')
   const [role, setRole] = useState<Member['role']>('adult')
+  const [gender, setGender] = useState<'m' | 'f' | null>(null)
   const [busy, setBusy] = useState(false)
   const [shown, setShown] = useState<string | null>(null)
-  if (m && shown !== m.id) { setShown(m.id); setName(m.display_name); setRole(m.role) }
+  if (m && shown !== m.id) { setShown(m.id); setName(m.display_name); setRole(m.role); setGender(m.gender ?? null) }
   if (!m && shown) setShown(null)
   const real = members.filter((x) => !x.is_placeholder && x.id !== m?.id)
 
@@ -204,6 +270,10 @@ function PersonSheet({ m, onClose }: { m: Member | null; onClose: () => void }) 
       p_name: name.trim() !== m.display_name ? name.trim() : null,
       p_role: iAmAdult && role !== m.role ? role : null,
     })
+    if (!error && gender !== (m.gender ?? null)) {
+      const { error: ge } = await supabase.rpc('set_gender', { p_household: household.id, p_user: m.id, p_gender: gender })
+      return done(ge)
+    }
     done(error)
   }
   const merge = (into: Member) => Alert.alert(
@@ -214,7 +284,7 @@ function PersonSheet({ m, onClose }: { m: Member | null; onClose: () => void }) 
       const { error } = await supabase.rpc('merge_person', { p_household: household!.id, p_placeholder: m!.id, p_into: into.id })
       done(error)
     } }])
-  const remove = () => Alert.alert(`Убрать ${m!.display_name} из дома?`,
+  const remove = () => Alert.alert(`Убрать ${m!.display_name} из ${team ? 'команды' : 'дома'}?`,
     'Его дела уйдут в архив. Звёзды и история останутся.',
     [{ text: 'Отмена', style: 'cancel' }, { text: 'Убрать', style: 'destructive', onPress: async () => {
       setBusy(true)
@@ -231,10 +301,17 @@ function PersonSheet({ m, onClose }: { m: Member | null; onClose: () => void }) 
             <Input label="Имя" value={name} onChangeText={setName} />
             {iAmAdult && (
               <View style={{ flexDirection: 'row', marginBottom: 14 }}>
-                <Chip label="Взрослый" active={role === 'adult'} onPress={() => setRole('adult')} />
-                <Chip label="Ребёнок" active={role === 'child'} onPress={() => setRole('child')} />
+                <Chip label={team ? 'Админ' : 'Взрослый'} active={role === 'adult'} onPress={() => setRole('adult')} />
+                <Chip label={team ? 'Участник' : 'Ребёнок'} active={role === 'child'} onPress={() => setRole('child')} />
               </View>
             )}
+            {!team && <>
+              <View style={{ flexDirection: 'row', marginBottom: 6 }}>
+                <Chip label="Он" active={gender === 'm'} onPress={() => setGender('m')} />
+                <Chip label="Она" active={gender === 'f'} onPress={() => setGender('f')} />
+              </View>
+              <Body size={12} color={colors.dim} style={{ marginBottom: 14 }}>Для «Муж недели» / «Жена недели» и похвалы ❤️</Body>
+            </>}
             <Button title="СОХРАНИТЬ" onPress={save} loading={busy} />
             {m.is_placeholder && iAmAdult && real.length > 0 && <>
               <Body size={13} color={colors.dim} style={{ marginTop: 18, marginBottom: 8 }}>
@@ -246,7 +323,7 @@ function PersonSheet({ m, onClose }: { m: Member | null; onClose: () => void }) 
               ))}
             </>}
             {iAmAdult && m.id !== me && (
-              <Button variant="ghost" small title="УБРАТЬ ИЗ ДОМА" onPress={remove}
+              <Button variant="ghost" small title={team ? 'УБРАТЬ ИЗ КОМАНДЫ' : 'УБРАТЬ ИЗ ДОМА'} onPress={remove}
                 style={{ marginTop: 18, borderColor: colors.red }} />
             )}
           </>}
@@ -256,11 +333,12 @@ function PersonSheet({ m, onClose }: { m: Member | null; onClose: () => void }) 
   )
 }
 
-function describe(a: Activity, member: (id: string | null | undefined) => { display_name: string } | undefined): string | null {
+function describe(a: Activity, member: (id: string | null | undefined) => { display_name: string } | undefined, team = false): string | null {
   const x = a.data ?? {}
   switch (a.verb) {
-    case 'task_done': return x.for && x.for !== a.actor_id
-      ? `сделал(а) за ${member(x.for)?.display_name ?? 'другого'}: ${x.title}` : `сделал(а): ${x.title}`
+    case 'task_done': return (x.for && x.for !== a.actor_id
+      ? `сделал(а) за ${member(x.for)?.display_name ?? 'другого'}: ${x.title}` : `сделал(а): ${x.title}`)
+      + (x.minutes ? ` · ⏱ ${fmtMin(x.minutes)}` : '')
     case 'task_created': return `дал(а) дело ${member(x.assignee)?.display_name ?? ''}: ${x.title}`
     case 'flag_raised': return `кинул(а) флаг: ${x.title}`
     case 'flag_claimed': return `взял(а) флаг: ${x.title}`
@@ -274,9 +352,12 @@ function describe(a: Activity, member: (id: string | null | undefined) => { disp
     case 'shopping_asked': return `попросил(а) купить → ${(x.to ?? []).map((u: string) => member(u)?.display_name).filter(Boolean).join(', ')}`
     case 'guide_photo': return `обновил(а) фото в гиде: ${x.title}`
     case 'guide_created': return `написал(а) гид: ${x.title}`
-    case 'member_joined': return 'в доме!'
-    case 'person_merged': return 'убрал(а) двойника в семье'
-    case 'household_created': return 'создал(а) дом'
+    case 'time_logged': return `${x.icon ?? '⏱'} ${x.title} — ${fmtMin(x.minutes ?? 0)}`
+    case 'praised': return `❤️ похвалил(а) ${member(x.to)?.display_name ?? ''}: «${x.phrase}»`
+    case 'medal': return `получил(а) медаль ${x.name} 🏅`
+    case 'member_joined': return team ? 'в команде!' : 'в доме!'
+    case 'person_merged': return team ? 'убрал(а) двойника' : 'убрал(а) двойника в семье'
+    case 'household_created': return team ? 'создал(а) команду' : 'создал(а) дом'
     default: return null
   }
 }

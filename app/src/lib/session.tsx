@@ -33,7 +33,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const uid = s.user.id
     const [{ data: profile }, { data: membership }] = await Promise.all([
       supabase.from('profiles').select('id, display_name, avatar').eq('id', uid).maybeSingle(),
-      supabase.from('household_members').select('household_id, households(id, name, invite_code, timezone)')
+      supabase.from('household_members').select('household_id, households(id, name, invite_code, timezone, settings)')
         .eq('user_id', uid).order('joined_at').limit(1).maybeSingle(),
     ])
     setMe(profile ?? null)
@@ -44,8 +44,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const { data: rows } = await supabase.from('household_members')
         .select('role, color, joined_at, profiles(id, display_name, avatar, is_placeholder)')
         .eq('household_id', hh.id).order('joined_at')
+      // он/она — отдельно: если на сервере ещё нет поля, остальное всё равно грузится
+      const ids = (rows ?? []).map((r: any) => r.profiles.id)
+      const { data: gs } = await supabase.from('profiles').select('id, gender').in('id', ids)
+      const g = new Map((gs ?? []).map((x: any) => [x.id, x.gender]))
       setMembers((rows ?? []).map((r: any, i: number) => ({
-        ...r.profiles, role: r.role, color: r.color ?? memberColors[i % memberColors.length],
+        ...r.profiles, role: r.role, color: r.color ?? memberColors[i % memberColors.length], gender: g.get(r.profiles.id) ?? null,
       })))
     } else {
       setMembers([])

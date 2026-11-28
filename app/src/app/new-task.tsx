@@ -8,6 +8,7 @@ import { buildKickPlan, kickPresets, parseTimes, type KickPresetKey } from '@/li
 import { colors } from '@/lib/theme'
 import type { Guide, Recurrence, Task } from '@/lib/types'
 import { askPhotos } from '@/lib/photos'
+import { fmtMin } from '@/lib/time'
 import { PhotoStrip, taskPhotos } from '@/components/Photo'
 import { VoiceTaskButton, type VoiceTask } from '@/components/VoiceTask'
 import { Body, Button, Chip, Input, Pixel, SectionTitle } from '@/components/ui'
@@ -24,7 +25,7 @@ const hm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.get
 export default function NewTask() {
   const { session, household, members } = useSession()
   const me = session?.user.id
-  const { id } = useLocalSearchParams<{ id?: string }>()
+  const { id, ...pre } = useLocalSearchParams<{ id?: string; title?: string; icon?: string; est?: string; daily?: string }>()
   const editing = !!id
   const navigation = useNavigation()
   const [loaded, setLoaded] = useState<Task & { due_at: string | null; due_time: string | null } | null>(null)
@@ -46,6 +47,7 @@ export default function NewTask() {
   const [proof, setProof] = useState(false)
   const [review, setReview] = useState(true)   // кто дал дело — тот и проверяет
   const [guideId, setGuideId] = useState<string | null>(null)
+  const [est, setEst] = useState<number | null>(null)   // сколько примерно, минут
   const [guides, setGuides] = useState<Guide[]>([])
   // при возврате с «+ Новый гид» — список обновится
   useFocusEffect(useCallback(() => {
@@ -56,13 +58,20 @@ export default function NewTask() {
 
   useEffect(() => {
     navigation.setOptions({ title: editing ? 'Дело' : 'Новое дело' })
-    if (!id) return
+    if (!id) {
+      // из «Итогов дня»: «сделать постоянным»
+      if (pre.title) setTitle(pre.title)
+      if (pre.icon) setIcon(pre.icon)
+      if (Number(pre.est) > 0) setEst(Number(pre.est))
+      if (pre.daily) setRepeat('daily')
+      return
+    }
     supabase.from('tasks').select('*').eq('id', id).maybeSingle().then(({ data: t }) => {
       if (!t) return
       setLoaded(t)
       navigation.setOptions({ title: t.status === 'draft' ? 'Черновик' : 'Дело' })
       setTitle(t.title); setIcon(t.icon); setAssignee(t.assignee_id); setNotes(t.notes ?? '')
-      setPhotos(taskPhotos(t)); setProof(!!t.proof_photo); setReview(!!t.needs_review); setGuideId(t.guide_id ?? null)
+      setPhotos(taskPhotos(t)); setProof(!!t.proof_photo); setReview(!!t.needs_review); setGuideId(t.guide_id ?? null); setEst(t.est_minutes ?? null)
       const r = t.recurrence as Recurrence
       setRepeat(r.type)
       if (r.type === 'weekly') setDays(r.days.map((d) => (d + 6) % 7))
@@ -74,6 +83,7 @@ export default function NewTask() {
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const isDraft = loaded?.status === 'draft'
+  const canEst = !editing || loaded?.created_by === me
   const remove = () => Alert.alert(isDraft ? 'Убрать черновик?' : 'Удалить дело?', title, [
     { text: 'Отмена', style: 'cancel' },
     { text: 'Удалить', style: 'destructive', onPress: async () => {
@@ -99,6 +109,7 @@ export default function NewTask() {
     if (v.repeat === 'once') setDayOffset(v.day_offset)
     if (v.due_time) setDueTime(v.due_time)
     if (v.guide_id) setGuideId(v.guide_id)
+    if (v.est_minutes) setEst(v.est_minutes)
   }
 
   const toggleDay = (i: number) => setDays(days.includes(i) ? days.filter((d) => d !== i) : [...days, i])
@@ -146,6 +157,11 @@ export default function NewTask() {
         ? await supabase.rpc('set_task_photos', { p_task: taskId, p_photos: photos }) : { error: null }
       if (e2 || e3) { setBusy(false); return Alert.alert('Фото/проверка не сохранились', (e2 ?? e3)!.message) }
     }
+    // «сколько примерно» — только автор дела
+    if (taskId && canEst && est !== (loaded?.est_minutes ?? null)) {
+      const { error: e4 } = await supabase.rpc('set_task_minutes', { p_task: taskId, p_minutes: est ?? 0 })
+      if (e4) { setBusy(false); return Alert.alert('Время не сохранилось', e4.message) }
+    }
     setBusy(false)
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
     router.back()
@@ -184,6 +200,18 @@ export default function NewTask() {
           }} />
       )}
       <Body size={12} color={colors.dim} style={{ marginTop: 6 }}>До 5 фото: например, кухня с разных сторон.</Body>
+
+      <SectionTitle>⏱ СКОЛЬКО ПРИМЕРНО ВРЕМЕНИ</SectionTitle>
+      {canEst ? <>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          <Chip label="Не знаю" active={!est} onPress={() => setEst(null)} />
+          {[5, 15, 30, 60, 90, 120, 180].map((m) => <Chip key={m} label={fmtMin(m)} active={est === m} onPress={() => setEst(m)} />)}
+          {est && ![5, 15, 30, 60, 90, 120, 180].includes(est) ? <Chip label={fmtMin(est)} active onPress={() => {}} /> : null}
+        </View>
+        <Body size={12} color={colors.dim}>Когда сделают — спросим, сколько ушло на самом деле. Вечером — итоги: кто сколько часов потратил.</Body>
+      </> : (
+        <Body color={colors.dim}>{est ? `~${fmtMin(est)} — так поставил(а) тот, кто дал дело` : 'не указано'}</Body>
+      )}
 
       <SectionTitle>📘 ГИД: КАК ДЕЛАТЬ</SectionTitle>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>

@@ -6,12 +6,14 @@ import { supabase } from '@/lib/supabase'
 import { useSession } from '@/lib/session'
 import { shares, useWizard } from '@/lib/wizard'
 import { colors } from '@/lib/theme'
+import { useMode } from '@/lib/mode'
 import { Step } from '@/components/Step'
 import { Body, Button, Pixel, SectionTitle } from '@/components/ui'
 
 // Шаг 6: «Вот правда» — доля нагрузки цифрой. Видит только автор; поделиться — по желанию
 export default function Truth() {
   const { session, household, members } = useSession()
+  const { team } = useMode()
   const me = session?.user.id ?? ''
   const w = useWizard()
   const s = shares(w.items)
@@ -44,7 +46,7 @@ export default function Truth() {
   if (!w.items.length) {
     return (
       <Step n={6} title="ВОТ ПРАВДА" footer={<Button title="ДАЛЬШЕ" onPress={() => router.push('/onboarding/invite')} />}>
-        <Body color={colors.dim}>Дел пока нет — диагностику можно пройти позже во вкладке «Семья».</Body>
+        <Body color={colors.dim}>Дел пока нет — диагностику можно пройти позже во вкладке «{team ? 'Команда' : 'Семья'}».</Body>
       </Step>
     )
   }
@@ -59,7 +61,7 @@ export default function Truth() {
       <View style={{ alignItems: 'center', paddingVertical: 10 }}>
         <Body color={colors.dim}>На тебе</Body>
         <Pixel size={64} color={color} glow style={{ marginTop: 10, lineHeight: 80 }}>{shown}%</Pixel>
-        <Body color={colors.dim}>всей работы по дому</Body>
+        <Body color={colors.dim}>{team ? 'всей общей работы' : 'всей работы по дому'}</Body>
         <Body size={17} weight="medium" style={{ textAlign: 'center', marginTop: 18 }}>
           ≈ {Math.round(mine.total)} дел в неделю, из них{' '}
           <Body size={17} weight="bold" color={colors.yellow}>{Math.round(mine.invisible)} невидимых 👻</Body>
@@ -83,7 +85,7 @@ export default function Truth() {
 
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 24, gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <Body weight="medium">Показать семье</Body>
+          <Body weight="medium">{team ? 'Показать команде' : 'Показать семье'}</Body>
           <Body size={12} color={colors.dim}>Пока это видишь только ты</Body>
         </View>
         <Switch value={shared} onValueChange={toggleShare} trackColor={{ true: colors.green, false: colors.card2 }} />

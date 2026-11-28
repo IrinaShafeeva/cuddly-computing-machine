@@ -25,7 +25,7 @@ export default function WhoAmI() {
 
   return (
     <Step n={7} title="КТО ТЫ?"
-      subtitle="Тебя, возможно, уже добавили в дом. Найди себя — твои дела сразу будут твоими."
+      subtitle="Тебя, возможно, уже добавили. Найди себя — твои дела сразу будут твоими."
       footer={<Button variant="ghost" title="МЕНЯ ТУТ НЕТ" onPress={() => router.replace('/onboarding/welcome')} />}>
       {placeholders.map((p) => (
         <Pressable key={p.id} onPress={() => pick(p.id)} disabled={!!busy}

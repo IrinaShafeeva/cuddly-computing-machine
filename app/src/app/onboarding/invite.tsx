@@ -4,6 +4,7 @@ import { router } from 'expo-router'
 import { supabase } from '@/lib/supabase'
 import { useSession } from '@/lib/session'
 import { colors } from '@/lib/theme'
+import { useMode } from '@/lib/mode'
 import { Step } from '@/components/Step'
 import { Avatar, Body, Button, Pixel } from '@/components/ui'
 
@@ -12,6 +13,8 @@ type Inv = { token: string; placeholder_id: string }
 // Шаг 8: позови семью — у каждого своя ссылка, его дела уже ждут
 export default function Invite() {
   const { session, household, members, member } = useSession()
+  const { team } = useMode()
+  const where = team ? 'в команде' : 'в доме'
   const me = session?.user.id
   const [invites, setInvites] = useState<Inv[]>([])
   const [counts, setCounts] = useState<Record<string, number>>({})
@@ -36,18 +39,18 @@ export default function Invite() {
     Share.share({
       message:
         `${by} дал(а) тебе пинок 🦶\n` +
-        (n ? `У тебя уже ${n} ${n === 1 ? 'дело' : n < 5 ? 'дела' : 'дел'} в доме «${household?.name}».\n` : `Тебя ждут в доме «${household?.name}».\n`) +
+        (n ? `У тебя уже ${n} ${n === 1 ? 'дело' : n < 5 ? 'дела' : 'дел'} ${where} «${household?.name}».\n` : `Тебя ждут ${where} «${household?.name}».\n`) +
         `\nСкачай Пинок и введи код:\n${inv.token}` +
         (p ? `\n\n(приглашение для: ${p.display_name})` : ''),
     })
   }
 
   const shareCode = () => Share.share({
-    message: `Присоединяйся к дому «${household?.name}» в Пинке 🦶\nКод: ${household?.invite_code}`,
+    message: `Присоединяйся к ${team ? 'команде' : 'дому'} «${household?.name}» в Пинке 🦶\nКод: ${household?.invite_code}`,
   })
 
   return (
-    <Step n={8} title="ПОЗОВИ СЕМЬЮ"
+    <Step n={8} title={team ? 'ПОЗОВИ КОМАНДУ' : 'ПОЗОВИ СЕМЬЮ'}
       subtitle="У каждого своя ссылка. Когда человек зайдёт, его дела уже будут ждать."
       footer={<Button title="ПОЕХАЛИ! 🦶" onPress={() => router.replace('/')} />}>
       {invites.map((inv) => {
@@ -67,11 +70,11 @@ export default function Invite() {
       })}
       {!invites.length && (
         <Body color={colors.dim}>
-          {members.length > 1 ? 'Все уже в приложении 👏' : 'Можно позвать кого угодно по общему коду дома:'}
+          {members.length > 1 ? 'Все уже в приложении 👏' : `Можно позвать кого угодно по общему коду${team ? '' : ' дома'}:`}
         </Body>
       )}
       <View style={{ marginTop: 24, alignItems: 'center' }}>
-        <Body size={13} color={colors.dim}>Общий код дома</Body>
+        <Body size={13} color={colors.dim}>{team ? 'Общий код команды' : 'Общий код дома'}</Body>
         <Pixel size={16} color={colors.green} glow style={{ marginTop: 8 }}>{household?.invite_code}</Pixel>
         <Button variant="ghost" small title="ОТПРАВИТЬ КОД" onPress={shareCode} style={{ marginTop: 10 }} />
       </View>

@@ -11,6 +11,7 @@ import { Avatar, Body, Button, HeatCard, Pixel } from './ui'
 import { showKickSent } from './KickFx'
 import { PhotoCover, PhotoStrip, proofPhotos, taskPhotos } from './Photo'
 import { askPhoto, askPhotos } from '@/lib/photos'
+import { askMinutes, fmtMin } from '@/lib/time'
 
 function fail(e: { message: string } | null) {
   if (e) Alert.alert('Не получилось', e.message)
@@ -65,8 +66,9 @@ export function OccurrenceCard({ o, now }: { o: Occurrence; now: number }) {
         ], { cancelable: true, onDismiss: () => resolve(false) }))
       if (want) proofs = await askPhotos(household!.id, 'proof', 'Покажи, что сделано')
     }
+    const minutes = await askMinutes(`${o.task.icon ?? ''} ${o.task.title}`.trim(), o.task.est_minutes)
     setBusy(true)
-    const { data, error } = await supabase.rpc('complete_occurrence', { p_occurrence: o.id, p_proofs: proofs })
+    const { data, error } = await supabase.rpc('complete_occurrence', { p_occurrence: o.id, p_proofs: proofs, p_minutes: minutes })
     setBusy(false)
     if (fail(error)) return
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
@@ -82,6 +84,19 @@ export function OccurrenceCard({ o, now }: { o: Occurrence; now: number }) {
         } },
       ])
     }
+  }
+
+  // ❤️ похвалить того, кто сделал
+  const praise = async () => {
+    const { data, error } = await supabase.rpc('praise', { p_occurrence: o.id })
+    if (fail(error)) return
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+    pop.show(data ? '❤️ Отправлено' : 'Уже похвалила 😊')
+  }
+  // забыла указать время — дописать
+  const fixTime = async () => {
+    const m = await askMinutes(o.task.title, o.task.est_minutes)
+    if (m) fail((await supabase.rpc('set_spent_minutes', { p_occurrence: o.id, p_minutes: m })).error)
   }
 
   const kick = async () => {
@@ -111,12 +126,17 @@ export function OccurrenceCard({ o, now }: { o: Occurrence; now: number }) {
             {done ? `сделано · ${member(o.done_by)?.display_name ?? ''}` : o.status === 'missed' ? 'пропущено 💀' : dueLabel(o.due_at, now)}
             {o.task.recurrence.type !== 'once' && !done ? ' · 🔁' : ''}
             {!done && o.task.proof_photo ? ' · 📸 нужно фото' : ''}
+            {!done && o.task.est_minutes ? ` · ⏱ ~${fmtMin(o.task.est_minutes)}` : ''}
+            {done && o.spent_minutes ? ` · ⏱ ${fmtMin(o.spent_minutes)}` : ''}
             {!done && o.review === 'rejected' ? ' · ↩ вернули' : ''}
           </Body>
           {done && o.review === 'pending' && (
             <Body size={12} color={colors.yellow} style={{ marginTop: 3 }}>👀 ждёт проверки{author ? ` · ${author.display_name}` : ''}</Body>
           )}
           {done && o.review === 'approved' && <Body size={12} color={colors.green} style={{ marginTop: 3 }}>✅ принято</Body>}
+          {done && o.done_by === me && !o.spent_minutes && (
+            <Pressable onPress={fixTime} hitSlop={6}><Body size={12} color={colors.dim} style={{ marginTop: 3 }}>⏱ указать, сколько ушло →</Body></Pressable>
+          )}
           {!done && o.review === 'rejected' && o.review_note ? (
             <Body size={12} color={colors.red} style={{ marginTop: 3 }}>«{o.review_note}»</Body>
           ) : null}
@@ -133,6 +153,9 @@ export function OccurrenceCard({ o, now }: { o: Occurrence; now: number }) {
         <PhotoCover paths={done && proofPhotos(o).length ? proofPhotos(o) : taskPhotos(o.task)} style={{ width: 44, height: 44 }} />
         {assignee && !mine && <Avatar name={assignee.display_name} color={assignee.color} />}
         {!done && !mine && <GloveButton onFire={kick} onTap={() => pop.show('Держи 🥊, чтобы пнуть')} />}
+        {done && o.done_by && o.done_by !== me && (
+          <Pressable onPress={praise} hitSlop={8} style={{ paddingHorizontal: 4 }}><Body size={22}>❤️</Body></Pressable>
+        )}
       </View>
       {pop.node}
     </HeatCard>
@@ -162,6 +185,7 @@ export function ReviewCard({ o, onDone }: { o: Occurrence; onDone?: () => void }
           <Body weight="medium">{o.task.icon ? `${o.task.icon} ` : ''}{o.task.title}</Body>
           <Body size={12} color={colors.dim} style={{ marginTop: 3 }}>
             {doer?.display_name ?? 'Кто-то'} говорит: сделано{o.done_at ? ` · ${ago(o.done_at)}` : ''}
+            {o.spent_minutes ? ` · ⏱ ${fmtMin(o.spent_minutes)}` : ''}{o.task.est_minutes ? ` (план ~${fmtMin(o.task.est_minutes)})` : ''}
           </Body>
         </View>
         {doer && <Avatar name={doer.display_name} color={doer.color} />}
@@ -176,6 +200,11 @@ export function ReviewCard({ o, onDone }: { o: Occurrence; onDone?: () => void }
       </> : null}
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
         <Button small title="ПРИНЯТО ✅" onPress={() => send(true)} loading={busy} style={{ flex: 1 }} />
+        <Button small variant="ghost" title="❤️" onPress={async () => {
+          await send(true)
+          const { error } = await supabase.rpc('praise', { p_occurrence: o.id })
+          if (!error) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        }} style={{ paddingHorizontal: 14 }} />
         <Button small variant="danger" title="НЕ СДЕЛАНО ↩" onPress={reject} style={{ flex: 1 }} />
       </View>
     </HeatCard>
@@ -229,7 +258,7 @@ export function FlagCard({ f, now }: { f: Flag; now: number }) {
           <Body size={12} color={colors.dim} style={{ marginTop: 3 }}>
             {f.status === 'claimed'
               ? `взял(а) ${taker?.display_name ?? ''}`
-              : `${author ? author.display_name : 'дом'} · ${f.due_at ? dueLabel(f.due_at, now) : `висит ${ago(f.created_at, now)}`}`}
+              : `${author ? author.display_name : 'общий'} · ${f.due_at ? dueLabel(f.due_at, now) : `висит ${ago(f.created_at, now)}`}`}
           </Body>
         </View>
         {f.status === 'open' && <Button small title="БЕРУ!" onPress={claim} />}
@@ -259,7 +288,7 @@ export function ApplianceTile({ a, now, onChanged }: { a: Appliance; now: number
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
     if (data) pop.show(`+${data} ⭐`)
   }
-  const remove = () => Alert.alert(`Убрать «${a.name}»?`, 'Плитка пропадёт с главного экрана у всей семьи.', [
+  const remove = () => Alert.alert(`Убрать «${a.name}»?`, 'Плитка пропадёт с главного экрана у всех.', [
     { text: 'Отмена', style: 'cancel' },
     { text: 'Убрать', style: 'destructive', onPress: async () => {
       if (!fail((await supabase.from('appliances').delete().eq('id', a.id)).error)) onChanged?.()

@@ -1,8 +1,9 @@
 // Supabase Edge Function: дело голосом
 // «Саше завтра к семи вынести мусор и протереть ведро» → заполненная форма дела
 // POST JSON: { household_id, audio_path? (Storage voice/<user>/…), text?, now: '2026-11-16 14:05, понедельник', mode?: 'task' | 'guide' }
-// task  → { transcript, title, notes, icon, assignee, repeat, days, n, month_day, day_offset, due_time, guide_id }
+// task  → { transcript, title, notes, icon, assignee, repeat, days, n, month_day, day_offset, due_time, est_minutes, guide_id }
 // guide → { transcript, title, icon, place, steps: string[] }
+// day   → { transcript, items: [{ occurrence_id | null, title, icon, minutes }] }   (+ body.tasks: [{ id, title, who }])
 // Секрет: OPENAI_API_KEY (тот же, что для диагностики).
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -31,10 +32,11 @@ const SYSTEM = `Ты помогаешь семейному приложению 
 - month_day: для monthly — число месяца.
 - day_offset: для once — через сколько дней от сегодня (сегодня = 0, завтра = 1, «в пятницу» — посчитай от текущей даты). Если не сказано — 0.
 - due_time: "ЧЧ:ММ" к какому времени, если сказано («к семи вечера» = "19:00", «утром» = "09:00", «днём» = "13:00», «вечером» = "21:00»). null если не сказано.
+- minutes: сколько примерно займёт, в минутах, если сказано («минут на двадцать» = 20, «на час» = 60, «полчаса» = 30). null если не сказано.
 - guide: номер гида из списка гидов семьи, если дело явно про него («по гиду», «как в гиде», или дело про ту же вещь — «поменять губку» и гид «Губка для посуды»). null, если не подходит ни один.
 
 Ответ — только JSON:
-{"title":"","notes":"","icon":"","who":null,"repeat":"once","days":[],"n":2,"month_day":1,"day_offset":0,"due_time":null,"guide":null}`
+{"title":"","notes":"","icon":"","who":null,"repeat":"once","days":[],"n":2,"month_day":1,"day_offset":0,"due_time":null,"minutes":null,"guide":null}`
 
 const GUIDE_SYSTEM = `Ты помогаешь семейному приложению «Пинок» записать ГИД — короткую домашнюю инструкцию: где что лежит и как это делать.
 Человек надиктовал голосом. Разложи по полям.
@@ -47,6 +49,20 @@ const GUIDE_SYSTEM = `Ты помогаешь семейному приложе�
 
 Ответ — только JSON:
 {"title":"","icon":"","place":"","steps":[]}`
+
+const DAY_SYSTEM = `Ты помогаешь семейному приложению «Пинок» подвести ИТОГИ ДНЯ.
+Вечером человек рассказывает, что сделал(а) по дому за день и сколько ушло времени.
+Есть список дел на сегодня (номер, название, чьё дело). Разбери рассказ на пункты — по одному на каждое занятие.
+
+Для каждого пункта:
+- tasks: номера дел из списка, которые этим занятием закрываются. Может быть несколько: «час на уборку» = «Пропылесосить» и «Протереть пыль», если оба в списке. [] — если ни одно не подходит. Не притягивай: дело подходит, только если по смыслу это то же самое.
+- title: что делал(а), коротко, 1–4 слова, с заглавной буквы («Игрушки с пола», «Готовка»).
+- icon: одна эмодзи по смыслу.
+- minutes: сколько минут ушло, если сказано («полтора часа» = 90, «минут сорок» = 40, «час» = 60). null — если не сказано.
+Каждое дело из списка — не больше чем в одном пункте. Пункты без времени и без дела тоже включай.
+
+Ответ — только JSON:
+{"items":[{"tasks":[],"title":"","icon":"","minutes":null}]}`
 
 async function stt(file: File): Promise<string> {
   const fd = new FormData()
@@ -114,6 +130,36 @@ Deno.serve(async (req) => {
       })
     }
 
+    // ── Итоги дня: рассказ → какие дела закрыть и сколько времени ──
+    if (body.mode === 'day') {
+      const tasks = (Array.isArray(body.tasks) ? body.tasks : []).slice(0, 80)
+        .map((t: any) => ({ id: String(t.id ?? ''), title: String(t.title ?? '').slice(0, 80), who: String(t.who ?? '').slice(0, 40) }))
+        .filter((t: { id: string }) => t.id)
+      const speaker = members.find((m) => m.id === userId)?.name ?? 'я'
+      const d = await ask(DAY_SYSTEM,
+        `Говорит: ${speaker}\nДела на сегодня:\n${tasks.map((t: any, i: number) => `${i + 1}. ${t.title} (${t.who === speaker ? 'своё' : t.who})`).join('\n') || 'нет'}\n\n` +
+        `Рассказ:\n"""${transcript}"""`)
+      const used = new Set<string>()
+      const items: { occurrence_id: string | null; title: string; icon: string | null; minutes: number | null }[] = []
+      for (const it of (Array.isArray(d.items) ? d.items : []).slice(0, 30)) {
+        const mins = Number(it.minutes) > 0 ? Math.min(Math.round(Number(it.minutes)), 1440) : null
+        const hits = (Array.isArray(it.tasks) ? it.tasks : []).map((n: unknown) => tasks[Number(n) - 1])
+          .filter((t: any) => t && !used.has(t.id))
+        const title = String(it.title || '').trim().slice(0, 80)
+        if (!hits.length) {
+          if (title) items.push({ occurrence_id: null, title, icon: it.icon || null, minutes: mins })
+          continue
+        }
+        // «час на уборку» и два дела — делим время поровну
+        const each = mins ? Math.max(1, Math.round(mins / hits.length)) : null
+        for (const t of hits) {
+          used.add(t.id)
+          items.push({ occurrence_id: t.id, title: t.title, icon: it.icon || null, minutes: each })
+        }
+      }
+      return json({ transcript, items })
+    }
+
     const { data: guideRows } = await supabase.from('guides').select('id, title').eq('household_id', householdId).order('title')
     const guides = guideRows ?? []
 
@@ -145,6 +191,7 @@ Deno.serve(async (req) => {
       month_day: Math.max(1, Math.min(Number(p.month_day) || 1, 31)),
       day_offset: Math.max(0, Math.min(Number(p.day_offset) || 0, 365)),
       due_time: time,
+      est_minutes: Number(p.minutes) > 0 ? Math.min(Math.round(Number(p.minutes)), 1440) : null,
       guide_id: Number.isInteger(Number(p.guide)) ? guides[Number(p.guide) - 1]?.id ?? null : null,
     })
   } catch (e) {

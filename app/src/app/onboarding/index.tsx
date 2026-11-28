@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert } from 'react-native'
+import { Alert, Pressable, View } from 'react-native'
 import { router } from 'expo-router'
 import { supabase } from '@/lib/supabase'
 import { useSession } from '@/lib/session'
@@ -13,13 +13,17 @@ export default function Start() {
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<'create' | 'join' | null>(null)
+  const [mode, setMode] = useState<'family' | 'team'>('family')
+  const team = mode === 'team'
 
   const create = async () => {
-    if (!name.trim()) return Alert.alert('Как назовём дом?')
+    if (!name.trim()) return Alert.alert(team ? 'Как назовём команду?' : 'Как назовём дом?')
     setBusy('create')
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
-    const { error } = await supabase.rpc('create_household', { p_name: name.trim(), p_timezone: tz })
+    const { data, error } = await supabase.rpc('create_household', { p_name: name.trim(), p_timezone: tz })
     if (error) { setBusy(null); return Alert.alert('Ошибка', error.message) }
+    const hhId = (Array.isArray(data) ? data[0] : data)?.id
+    if (team && hhId) await supabase.rpc('set_household_mode', { p_household: hhId, p_mode: 'team' })
     await reload()
     setBusy(null)
     router.push('/onboarding/people')
@@ -48,16 +52,28 @@ export default function Start() {
 
   return (
     <Step n={1} title={`ПРИВЕТ, ${me?.display_name?.toUpperCase() ?? ''}!`}
-      subtitle="Пинок делает невидимую работу по дому видимой. И помогает честно её разделить."
+      subtitle="Пинок делает невидимую работу видимой. И помогает честно её разделить."
       footer={<Button variant="ghost" small title="ВЫЙТИ" onPress={signOut} style={{ borderColor: colors.dimmer }} />}>
-      <SectionTitle>НОВЫЙ ДОМ</SectionTitle>
-      <Input value={name} onChangeText={setName} placeholder="Например: Шафеевы" />
-      <Button title="СОЗДАТЬ ДОМ" onPress={create} loading={busy === 'create'} />
+      <SectionTitle>ДЛЯ КОГО ПИНОК?</SectionTitle>
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+        {(['family', 'team'] as const).map((m) => (
+          <Pressable key={m} onPress={() => setMode(m)} style={{ flex: 1, padding: 14, borderWidth: 2, alignItems: 'center',
+            borderColor: mode === m ? colors.green : colors.border, backgroundColor: mode === m ? colors.greenMid : colors.card }}>
+            <Body size={30}>{m === 'team' ? '👥' : '👨‍👩‍👧'}</Body>
+            <Body weight="bold" color={mode === m ? colors.green : colors.text} style={{ marginTop: 6 }}>{m === 'team' ? 'Команда' : 'Семья'}</Body>
+            <Body size={11} color={colors.dim} style={{ marginTop: 4, textAlign: 'center' }}>
+              {m === 'team' ? 'офис, соседи, проект — нейтрально' : 'дом, быт, с юмором и подколами'}
+            </Body>
+          </Pressable>
+        ))}
+      </View>
+      <Input value={name} onChangeText={setName} placeholder={team ? 'Например: Офис на Ленина' : 'Например: Ивановы'} />
+      <Button title={team ? 'СОЗДАТЬ КОМАНДУ' : 'СОЗДАТЬ ДОМ'} onPress={create} loading={busy === 'create'} />
 
       <SectionTitle>МЕНЯ ПРИГЛАСИЛИ</SectionTitle>
       <Body size={13} color={colors.dim} style={{ marginBottom: 10 }}>Вставь код или ссылку из приглашения</Body>
       <Input value={code} onChangeText={setCode} placeholder="код из сообщения" autoCapitalize="none" />
-      <Button variant="ghost" title="ВОЙТИ В ДОМ" onPress={join} loading={busy === 'join'} />
+      <Button variant="ghost" title="ВОЙТИ ПО КОДУ" onPress={join} loading={busy === 'join'} />
     </Step>
   )
 }

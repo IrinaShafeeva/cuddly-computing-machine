@@ -59,7 +59,7 @@ export function KickOverlay() {
         <Pixel size={16} color={color} glow style={{ textAlign: 'center' }}>{lvl.name}</Pixel>
         {kick.combo > 1 && <Pixel size={10} color={colors.gold} style={{ marginTop: 10 }}>COMBO x{kick.combo}</Pixel>}
         <Body size={15} color={colors.dim} style={{ marginTop: 18 }}>
-          {from ? `${from.display_name} пинает тебя` : 'Дом пинает тебя'}
+          {from ? `${from.display_name} пинает тебя` : 'Пинок пинает тебя'}
         </Body>
         {!!title && <Body size={22} weight="bold" style={{ textAlign: 'center', marginTop: 8 }}>{title}</Body>}
         <Body size={16} color={colors.text} style={{ textAlign: 'center', marginTop: 14, fontStyle: 'italic' }}>

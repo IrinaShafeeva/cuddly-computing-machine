@@ -14,7 +14,8 @@ drop table if exists task_discussions, reminders_log, task_completions,
 
 -- ── 2. Пинок v2 (при повторном запуске) ──
 drop view  if exists star_balances cascade;
-drop table if exists invisible_cards, diagnoses, invites, activity, rewards, quiz_attempts, guides, penalties, bucket_items,
+drop table if exists day_nudge_sent, time_entries, praises, medals, evening_sent, guide_photos,
+                     invisible_cards, diagnoses, invites, activity, rewards, quiz_attempts, guides, penalties, bucket_items,
                      stock_events, location_pins, flags, stock_items, star_ledger, kicks,
                      task_occurrences, tasks, appliance_events, appliances, objects,
                      locations, devices, household_members, profiles, households cascade;
@@ -41,7 +42,13 @@ drop function if exists is_member(uuid), is_adult(uuid),
   _photo_member(text), set_task_extras(uuid, text, boolean, boolean, uuid), complete_occurrence(uuid, text),
   review_occurrence(uuid, boolean, text), save_guide(uuid, uuid, text, text, text, jsonb), delete_guide(uuid),
   add_guide_photo(uuid, text, text), ask_to_buy(uuid, uuid[], text),
-  _own_photos(uuid, text[]), set_task_photos(uuid, text[]), complete_occurrence(uuid, text, text[]) cascade;
+  _own_photos(uuid, text[]), set_task_photos(uuid, text[]), complete_occurrence(uuid, text, text[]),
+  complete_occurrence(uuid, text, text[], int), set_task_minutes(uuid, int), log_time(uuid, int, text, text),
+  set_spent_minutes(uuid, int), delete_time_entry(uuid), set_gender(uuid, uuid, text), praise_phrase(text, boolean),
+  praise(uuid), medal_name(text, text, boolean), _award(uuid, uuid, text, text, int), check_medals(uuid),
+  medals_seen(uuid), _fmt_minutes(int), run_evening_summary(timestamptz),
+  _day_minutes(uuid, date), evening_message(uuid, date, uuid), close_day(uuid, jsonb), run_day_nudge(timestamptz),
+  medal_name(text, text, boolean, boolean), _team(uuid), set_household_mode(uuid, text), praise_phrase_team() cascade;
 drop trigger if exists on_auth_user_created on auth.users;
 
 -- ── 3. Новая схема ──

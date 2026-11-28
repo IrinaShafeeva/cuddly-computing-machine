@@ -2,17 +2,20 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-n
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { useSession } from '@/lib/session'
+import { useMode } from '@/lib/mode'
 import { useGuides } from '@/lib/useGuides'
 import { ago } from '@/lib/heat'
 import { colors } from '@/lib/theme'
 import { Photo } from '@/components/Photo'
 import { Body, Button, Empty, Pixel } from '@/components/ui'
 
+const TEAM_IDEAS = ['☕ Как чистить кофемашину', '🖨 Как заправить принтер', '🗑 Куда какой мусор', '🔑 Где ключи и пропуска']
 const IDEAS = ['🧽 Губка для стола', '🧺 Как ставить чёрную стирку', '🗑 Куда какой мусор', '🍽 Как загружать посудомойку']
 
 // Гид: инструкции с живыми фото — что, где лежит, как выглядит сейчас
 export default function GuideTab() {
   const { member } = useSession()
+  const { team } = useMode()
   const { guides, reload } = useGuides()
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
@@ -43,7 +46,7 @@ export default function GuideTab() {
         })}
         {!guides.length && <>
           <Empty icon="🗺" text="Гидов пока нет. Например:" />
-          {IDEAS.map((i) => <Body key={i} color={colors.dim} style={{ textAlign: 'center', marginTop: 6 }}>{i}</Body>)}
+          {(team ? TEAM_IDEAS : IDEAS).map((i) => <Body key={i} color={colors.dim} style={{ textAlign: 'center', marginTop: 6 }}>{i}</Body>)}
         </>}
       </ScrollView>
     </SafeAreaView>

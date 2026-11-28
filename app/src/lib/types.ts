@@ -2,13 +2,14 @@ export type Role = 'adult' | 'child' | 'guest'
 
 export type Profile = { id: string; display_name: string; avatar: string | null }
 
-export type Member = Profile & { role: Role; color: string; is_placeholder?: boolean }
+export type Member = Profile & { role: Role; color: string; is_placeholder?: boolean; gender?: 'm' | 'f' | null }
 
 export type Household = {
   id: string
   name: string
   invite_code: string
   timezone: string
+  settings?: Record<string, any>   // mode: 'family' | 'team', weekly_goal, evening_tone…
 }
 
 export type Recurrence =
@@ -47,6 +48,7 @@ export type Task = {
   proof_photo?: boolean           // нужен фото-отчёт
   needs_review?: boolean          // автор проверяет
   guide_id?: string | null
+  est_minutes?: number | null     // сколько примерно (ставит тот, кто дал)
 }
 
 export type Guide = {
@@ -75,6 +77,7 @@ export type Occurrence = {
   review?: 'pending' | 'approved' | 'rejected' | null
   reviewed_by?: string | null
   review_note?: string | null
+  spent_minutes?: number | null   // сколько ушло на самом деле
   task: Task
 }
 

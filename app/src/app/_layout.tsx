@@ -47,6 +47,9 @@ function Gate() {
         <Stack.Screen name="new-appliance" options={{ presentation: 'modal', title: 'ПРИБОР' }} />
         <Stack.Screen name="new-guide" options={{ presentation: 'modal', title: 'ГИД' }} />
         <Stack.Screen name="guide/[id]" options={{ title: 'ГИД' }} />
+        <Stack.Screen name="time" options={{ title: 'ВРЕМЯ' }} />
+        <Stack.Screen name="log-time" options={{ presentation: 'modal', title: 'ЗАПИСАТЬ ВРЕМЯ' }} />
+        <Stack.Screen name="day" options={{ presentation: 'modal', title: 'ИТОГИ ДНЯ' }} />
       </Stack>
       {session && household && <PushRouter />}
       {session && household && <KickOverlay />}
@@ -63,6 +66,9 @@ function PushRouter() {
     const d = last?.notification.request.content.data as { type?: string; guide_id?: string } | undefined
     if (!d?.type) return
     if (d.type === 'shopping') router.navigate('/stock')
+    else if (d.type === 'time') router.push('/time')
+    else if (d.type === 'day') router.push('/day')
+    else if (d.type === 'medal') router.navigate('/family')
     else if (d.type === 'guide' && d.guide_id) router.push({ pathname: '/guide/[id]', params: { id: d.guide_id } })
     else router.navigate('/')
   }, [last]) // eslint-disable-line react-hooks/exhaustive-deps

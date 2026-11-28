@@ -104,7 +104,7 @@ export default function Redistribute() {
     const next = () => (more ? router.dismissTo('/family') : router.push('/onboarding/invite'))
     Alert.alert('Готово', n
       ? `Черновиков: ${n}. Они ждут во вкладке «Дела» — открой, поправь время и нажми «В дела».`
-      : 'Готово', [{ text: more ? 'К семье' : 'Дальше', onPress: next }])
+      : 'Готово', [{ text: more ? 'Готово' : 'Дальше', onPress: next }])
   }
 
   return (
